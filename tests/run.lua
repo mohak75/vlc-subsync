@@ -209,6 +209,23 @@ recovers("different cut", function(t) return t > middle and t + 12 or t end, 8)
 recovers("different cut, very late", function(t) return t > middle and t + 340 or t + 295 end, 8)
 recovers("different cut, very early", function(t) return t > middle and t - 340 or t - 295 end, 8)
 
+-- An action movie did this: the battles drown out the dialogue, and it took that
+-- for a different cut and moved 40% of the lines by 25 s.
+test("noisy ending", function()
+  for _, number in ipairs({ 11, 12, 15 }) do
+    local cues, env, n = movie(number, 400)
+    local i = math.floor(cues[260].from * M.FPS)
+    while i < n do
+      local stop, loud = math.min(n, i + math.floor(random(100, 1200))), random(0, 1) < 0.5 and 3000 or 300
+      for j = i, stop do env[j] = random(50, 400) + random(0, loud) end
+      i = stop + 1
+    end
+    local result = M.align(cues, M.prepare(env, n))
+    check("noisy ending " .. number .. " stays in one piece",
+      result and #result.sections == 1 and math.abs(result.sections[1].shift) < 0.35)
+  end
+end)
+
 test("wrong movie", function()
   for number = 100, 105 do
     local result, why = M.align((movie(number, 400)), audio)

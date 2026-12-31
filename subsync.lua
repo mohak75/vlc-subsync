@@ -21,9 +21,10 @@ M.FPS = 100              -- loudness values per second
 M.MAX_SHIFT = 300        -- seconds
 M.SPLIT_REACH = 60       -- same, but from the main delay to a section's own
 M.MIN_CUES = 20          -- not enough to go on below this
-M.MIN_SCORE = 6.5        -- wrong movies got up to 5.5, real matches start at 8
+M.MIN_SCORE = 6.5        -- wrong movies got up to 5.1, real matches start at 6.8
 M.SECTION_SCORE = 0.75   -- more sections, more ways to fit by luck
-M.SPLIT_COST = 3000      -- 2000 split where it shouldn't, 4500 missed real cuts
+M.MIN_SECTION = 4.5      -- same for one section, false cuts got up to 3.9
+M.SPLIT_COST = 2000      -- how much better a new delay has to fit to count as a cut
 M.MIN_JUMP = 0.25        -- seconds, you don't notice less than this
 
 -- Frame rate mismatches. The last four are 4% off, so they only get tried when
@@ -398,24 +399,49 @@ function M.align(cues, audio, tick)
   end
 
   local a, b = best.a, best.b
-  local sections, lead, var = {}, 0, 0
-  for _, s in ipairs(split(audio, a, b, best.shift, tick)) do
-    local shift = scan(audio, a, b, s.first, s.last, s.shift - 30, s.shift + 30, 1)
+  local function measure(s)
+    s.shift = scan(audio, a, b, s.first, s.last, s.shift - 30, s.shift + 30, 1)
     -- score the section on its own
-    local top, top_lead, v = scan(audio, a, b, s.first, s.last, shift - reach, shift + reach, 40)
-    lead = lead + (abs(top - shift) <= 40 and top_lead or 0)
-    var = var + v
+    local top, lead, var = scan(audio, a, b, s.first, s.last, s.shift - reach, s.shift + reach, 40)
+    s.lead, s.var = abs(top - s.shift) <= 40 and lead or 0, var
+    s.score = s.lead / sqrt(var)
+    tick()
+  end
+  local function fit(s, shift)
+    local sum = 0
+    for i = s.first, s.last do sum = sum + audio.t[b[i] + shift] - audio.t[a[i] + shift] end
+    return sum
+  end
+
+  local parts = split(audio, a, b, best.shift, tick)
+  for _, s in ipairs(parts) do measure(s) end
+  -- Music or a long quiet stretch can look like a cut. If a section isn't
+  -- convincing by itself it goes with whichever neighbor suits it better.
+  while #parts > 1 do
+    local weak = 1
+    for i = 2, #parts do if parts[i].score < parts[weak].score then weak = i end end
+    if parts[weak].score >= M.MIN_SECTION then break end
+    local s = table.remove(parts, weak)
+    local before, after = parts[weak - 1], parts[weak]
+    local into = before or after
+    if before and after and fit(s, after.shift) > fit(s, before.shift) then into = after end
+    into.first, into.last = math.min(into.first, s.first), math.max(into.last, s.last)
+    measure(into)
+  end
+
+  local sections, lead, var = {}, 0, 0
+  for _, s in ipairs(parts) do
+    lead, var = lead + s.lead, var + s.var
     local prev = sections[#sections]
-    if not prev or abs(prev.shift - shift / M.FPS) >= M.MIN_JUMP then
+    if not prev or abs(prev.shift - s.shift / M.FPS) >= M.MIN_JUMP then
       sections[#sections + 1] = {
         from = prev and spans[s.first].from or -math.huge,
-        shift = shift / M.FPS,
+        shift = s.shift / M.FPS,
         cues = s.last - s.first + 1,
       }
     else
       prev.cues = prev.cues + s.last - s.first + 1
     end
-    tick()
   end
   local score = lead / sqrt(var)
   if score < M.MIN_SCORE + M.SECTION_SCORE * (#sections - 1) then

@@ -57,17 +57,22 @@ Nothing gets uploaded anywhere.
 
 ## Does it work?
 
-Pretty well. The test was to take subtitles with good timing, mess them up in
-seven ways (delays, wrong frame rates, different cuts) and see if it could get
-them back:
+For a plain delay or the wrong frame rate, yes. Different cuts are hit and miss.
 
-- 70 out of 70 on the 10 movies and episodes used for tuning, usually to within
-  0.2 s
-- 20 out of 21 on 3 episodes it hadn't seen before, and it refused the last one
-- all 35 subtitles from the wrong movie got rejected
+The test was 16 movies and episodes with known good timing, messed up in
+different ways and then synced. A run counts as right if no more than 1% of the
+lines end up over half a second off. The settings were tuned on some of the same
+movies, so expect a bit worse on yours.
 
-It struggles most when there isn't much dialogue, or when there are several cuts
-with only a few lines between them.
+- already fine, delayed or wrong frame rate: 80 out of 80 right
+- different cuts: 40 out of 64 right. 11 more had up to 8% of the lines off, 10
+  were worse than that and 3 were refused
+- subtitles from the wrong movie: all 240 refused
+
+Cuts go wrong when there are only a few lines before or after them, or when loud
+action covers the dialogue. It can say it's done and still have part of the
+movie off, so skip through the movie after syncing one of those. Undo gets you
+back.
 
 ## How it works
 
@@ -79,7 +84,8 @@ Then it slides the subtitle times along the curve, trying every delay within 5
 minutes and the usual frame rate ratios, and keeps the one where the subtitles
 overlap the speech best. The right one sticks out by a lot. If enough lines
 agree, the delay is allowed to change mid-movie, which is how different cuts get
-handled. After that it rewrites the timestamps and nothing else.
+handled. Each part has to fit well by itself for that, otherwise loud scenes get
+mistaken for cuts. After that it rewrites the timestamps and nothing else.
 
 The code is all in [subsync.lua](subsync.lua).
 
