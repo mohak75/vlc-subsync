@@ -30,7 +30,8 @@ Restart VLC afterwards. To remove it, delete `subsync.lua` from that folder.
 
 Play the movie and open VLC > Extensions > SubSync (it's in the View menu on
 Linux). Your subtitle is probably selected already, so just hit Sync. A full
-movie takes something like 10 to 30 seconds.
+movie takes something like 10 to 40 seconds with ffmpeg installed. Without it a
+long one can take 2 minutes.
 
 If you don't have a subtitle yet, grab one with VLSub (comes with VLC) and press
 Refresh.
@@ -40,39 +41,49 @@ original is kept next to it as `whatever.srt.unsynced`, and Undo puts it back.
 
 ## What it can fix
 
-- wrong delay, up to 5 minutes either way
+- wrong delay, up to 6 minutes either way
 - drift from a frame rate mismatch (23.976, 24 and 25 fps)
 - subtitles made for a different cut, where the delay changes partway through
 
 If the subtitle belongs to some other movie it tells you and leaves the file
-alone.
+alone. If it isn't sure about some part, say a long scene where you can't hear
+anyone talk, it gives you the times so you can check there.
 
 It only does srt, vtt, ass and ssa files. Subtitles inside the mkv or mp4 can't
 be changed. It also needs at least 20 spoken lines to work with, and the movie
 has to be a file on your computer, not a stream.
 
 The language doesn't matter, English subs on a Korean movie are fine. ffmpeg is
-optional but makes it about twice as fast (without it VLC does the decoding).
+optional but makes it a lot faster (without it VLC does the decoding).
 Nothing gets uploaded anywhere.
 
 ## Does it work?
 
-For a plain delay or the wrong frame rate, yes. Different cuts are hit and miss.
+Nearly always, but don't expect 100%. Some scenes have no speech to go by and
+some subtitle files are just wrong.
 
-The test was 16 movies and episodes with known good timing, messed up in
-different ways and then synced. A run counts as right if no more than 1% of the
-lines end up over half a second off. The settings were tuned on some of the same
-movies, so expect a bit worse on yours.
+I took movies and episodes with known good timing, messed the subtitles up in
+different ways and synced them. A run counts as right if no more than 1% of the
+lines end up over half a second off. These are the results for 8 titles I kept
+out of it while working on the matching (one movie, the rest are 24 minute
+episodes):
 
-- already fine, delayed or wrong frame rate: 80 out of 80 right
-- different cuts: 40 out of 64 right. 11 more had up to 8% of the lines off, 10
-  were worse than that and 3 were refused
-- subtitles from the wrong movie: all 240 refused
+- already fine, delayed, wrong frame rate or sloppy timing: 104 out of 104 right
+- different cuts, up to 5 per movie: 276 out of 288 right. The other 12 had at
+  most 4% of the lines off, and 9 of those came with a warning
+- 2 to 20 minutes of the movie drowned out by noise or music, or silent: 281 out
+  of 288 right. The other 7 had 8 to 54% of the lines off, 6 of them with a
+  warning
+- file starts late or ends early, so part of the subtitle isn't in it: 72 out of
+  72 right
 
-Cuts go wrong when there are only a few lines before or after them, or when loud
-action covers the dialogue. It can say it's done and still have part of the
-movie off, so skip through the movie after syncing one of those. Undo gets you
-back.
+On the 16 titles I did use for tuning it's about the same. Subtitles from the
+wrong movie were refused all 296 times. About 1 in 10 of the good ones got a
+warning too, so a warning doesn't have to mean something is off.
+
+What still goes wrong is mostly a few lines right next to a cut. With only 40
+lines or so in the whole file it sometimes refuses a subtitle that would have
+been fine. Undo gets you back if it messes up.
 
 ## How it works
 
@@ -80,12 +91,15 @@ ffmpeg or VLC decodes the audio, and that gets boiled down to a loudness curve
 of the voice range, 100 values per second. With 5.1 sound the ffmpeg version
 mostly uses the center channel since that's where the dialogue is.
 
-Then it slides the subtitle times along the curve, trying every delay within 5
-minutes and the usual frame rate ratios, and keeps the one where the subtitles
-overlap the speech best. The right one sticks out by a lot. If enough lines
-agree, the delay is allowed to change mid-movie, which is how different cuts get
-handled. Each part has to fit well by itself for that, otherwise loud scenes get
-mistaken for cuts. After that it rewrites the timestamps and nothing else.
+From the curve it works out what sounds like talking: how loud it is compared to
+the seconds around it, how fast it goes up and down, and how many little gaps
+there are. Then every subtitle line gets a score for every delay within 6
+minutes. One line alone doesn't say much, but going through all of them in order
+the right delay sticks out by a lot, and so does the spot where it changes if
+the movie is a different cut. Lines in a scene where nothing can be made out just
+keep the delay of the lines around them.
+
+After that it rewrites the timestamps and nothing else.
 
 The code is all in [subsync.lua](subsync.lua).
 
